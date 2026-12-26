@@ -59,6 +59,8 @@ public:
 
   /**
    * @brief Set the mug's target temperature, if it is ready.
+   *
+   * The snapshot shows it as pending until the mug reports it back.
    * @param celsius The target in Celsius.
    */
   void setTargetTemperature(float celsius);
@@ -102,6 +104,8 @@ private slots:
   void onBatteryStateChanged();
   void onBatteryLevelChanged();
   void onRefreshTimer();
+  void onMugStateUpdated();
+  void onPendingTimeout();
 
 private:
   void setPhase(ConnectionPhase phase);
@@ -113,6 +117,8 @@ private:
   ConnectionManager *m_manager;
 
   QTimer m_refreshTimer;
+  QTimer m_pendingTimer; ///< Gives up on an unconfirmed target
+  std::optional<float> m_pendingTargetC;
   QSettings m_settings;
 
   QString m_preferredAddress;

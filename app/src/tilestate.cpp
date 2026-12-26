@@ -7,6 +7,9 @@ namespace {
 QString detailFor(const MugSnapshot &snapshot) {
   switch (snapshot.phase) {
   case ConnectionPhase::Ready: {
+    if (snapshot.pendingTargetC) {
+      return QStringLiteral("Setting target\u2026");
+    }
     QString detail = QStringLiteral("%1 \u00B7 %2%")
                          .arg(Ember::liquidStateToString(snapshot.liquidState))
                          .arg(snapshot.batteryLevel);
@@ -32,7 +35,7 @@ QString valueFor(const MugSnapshot &snapshot) {
   case ConnectionPhase::Ready:
     return QStringLiteral("%1 \u2192 %2")
         .arg(formatTemp(snapshot.currentTempC, snapshot.unit),
-             formatTemp(snapshot.targetTempC, snapshot.unit));
+             formatTemp(snapshot.shownTargetC(), snapshot.unit));
   case ConnectionPhase::Connecting:
   case ConnectionPhase::Linked:
     return QStringLiteral("Connecting\u2026");
@@ -49,12 +52,15 @@ Items itemsFor(const MugSnapshot &snapshot, const QList<DeviceEntry> &devices) {
 
   if (ready) {
     for (const auto &preset : tempPresets()) {
-      const bool current = presetMatches(preset, snapshot.targetTempC);
+      const bool current = presetMatches(preset, snapshot.shownTargetC());
+      const bool setting = current && snapshot.pendingTargetC.has_value();
       items.append({
           {QStringLiteral("id"),
            QStringLiteral("preset-%1").arg(QLatin1String(preset.id))},
           {QStringLiteral("label"), QString::fromLatin1(preset.name)},
-          {QStringLiteral("meta"), formatTemp(preset.celsius, snapshot.unit)},
+          {QStringLiteral("meta"),
+           setting ? QStringLiteral("setting\u2026")
+                   : formatTemp(preset.celsius, snapshot.unit)},
           {QStringLiteral("current"), current},
       });
     }

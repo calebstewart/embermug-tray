@@ -2,6 +2,7 @@
 #include "connectionmanager.h"
 #include "devicemonitor.h"
 #include <QDebug>
+#include <cmath>
 
 MugSession::MugSession(DeviceMonitor *monitor, ConnectionManager *manager,
                        QObject *parent)
@@ -28,6 +29,11 @@ MugSession::MugSession(DeviceMonitor *monitor, ConnectionManager *manager,
           &MugSession::onMugReady);
   connect(m_manager, &ConnectionManager::connectionFailed, this,
           &MugSession::onConnectionFailed);
+
+  m_pendingTimer.setSingleShot(true);
+  m_pendingTimer.setInterval(5000);
+  connect(&m_pendingTimer, &QTimer::timeout, this,
+          &MugSession::onPendingTimeout);
 
   m_refreshTimer.setInterval(2000);
   connect(&m_refreshTimer, &QTimer::timeout, this,
@@ -61,6 +67,7 @@ MugSnapshot MugSession::snapshot() const {
   snap.batteryState = mug->batteryState();
   snap.liquidState = mug->liquidState();
   snap.heating = mug->isHeating();
+  snap.pendingTargetC = m_pendingTargetC;
   return snap;
 }
 
@@ -103,8 +110,32 @@ BatteryThresholds MugSession::batteryThresholds() const {
 
 void MugSession::setTargetTemperature(float celsius) {
   Ember::Mug *mug = readyMug();
-  if (mug != nullptr) {
-    mug->setTargetTemperature(celsius);
+  if (mug == nullptr) {
+    return;
+  }
+  mug->setTargetTemperature(celsius);
+  if (std::fabs(mug->targetTemp() - celsius) >= 0.05f) {
+    m_pendingTargetC = celsius;
+    m_pendingTimer.start();
+    emit stateChanged();
+  }
+}
+
+void MugSession::onMugStateUpdated() {
+  Ember::Mug *mug = readyMug();
+  if (m_pendingTargetC && mug != nullptr &&
+      std::fabs(mug->targetTemp() - *m_pendingTargetC) < 0.05f) {
+    m_pendingTargetC.reset();
+    m_pendingTimer.stop();
+  }
+  emit stateChanged();
+}
+
+void MugSession::onPendingTimeout() {
+  if (m_pendingTargetC) {
+    qWarning() << "The mug did not confirm target" << *m_pendingTargetC;
+    m_pendingTargetC.reset();
+    emit stateChanged();
   }
 }
 
@@ -208,6 +239,8 @@ void MugSession::onDisconnected() {
   m_previousBatteryState = Ember::BatteryState::Unknown;
   m_previousBatteryLevel = -1;
   m_refreshTimer.stop();
+  m_pendingTargetC.reset();
+  m_pendingTimer.stop();
 
   emit notice(Notices::disconnected());
 
@@ -222,7 +255,8 @@ void MugSession::onMugReady() {
     return;
   }
 
-  connect(mug, &Ember::Mug::stateUpdated, this, &MugSession::stateChanged);
+  connect(mug, &Ember::Mug::stateUpdated, this,
+          &MugSession::onMugStateUpdated);
   connect(mug, &Ember::Mug::liquidStateChanged, this,
           &MugSession::onLiquidStateChanged);
   connect(mug, &Ember::Mug::batteryStateChanged, this,

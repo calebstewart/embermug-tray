@@ -136,11 +136,16 @@ void TrayFrontend::updateMugDisplay() {
     return;
   }
 
-  m_tempAction->setText(
-      QStringLiteral("Temp: %1 → %2%3")
-          .arg(formatTemp(snap.currentTempC, snap.unit),
-               formatTemp(snap.targetTempC, snap.unit),
-               snap.heating ? QStringLiteral(" (Heating)") : QString()));
+  QString suffix;
+  if (snap.pendingTargetC) {
+    suffix = QStringLiteral(" (setting\u2026)");
+  } else if (snap.heating) {
+    suffix = QStringLiteral(" (Heating)");
+  }
+  m_tempAction->setText(QStringLiteral("Temp: %1 → %2%3")
+                            .arg(formatTemp(snap.currentTempC, snap.unit),
+                                 formatTemp(snap.shownTargetC(), snap.unit),
+                                 suffix));
 
   m_batteryAction->setText(
       QStringLiteral("Battery: %1% (%2)")
@@ -157,7 +162,7 @@ void TrayFrontend::updateTrayTooltip() {
     tooltip += QStringLiteral("Current Temp: %1\n")
                    .arg(formatTemp(snap.currentTempC, snap.unit));
     tooltip += QStringLiteral("Target Temp: %1\n")
-                   .arg(formatTemp(snap.targetTempC, snap.unit));
+                   .arg(formatTemp(snap.shownTargetC(), snap.unit));
     tooltip += QStringLiteral("Battery: %1% (%2)")
                    .arg(snap.batteryLevel)
                    .arg(Ember::batteryStateToString(snap.batteryState));
@@ -186,7 +191,7 @@ void TrayFrontend::rebuildTargetTempMenu() {
 
     QAction *action = m_targetTempMenu->addAction(label);
     action->setCheckable(true);
-    action->setChecked(presetMatches(preset, snap.targetTempC));
+    action->setChecked(presetMatches(preset, snap.shownTargetC()));
 
     const float presetCelsius = preset.celsius;
     connect(action, &QAction::triggered, this, [this, presetCelsius]() {

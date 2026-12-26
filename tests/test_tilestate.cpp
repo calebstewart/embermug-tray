@@ -13,6 +13,7 @@ private slots:
   void testItemLimitAndIds();
   void testSelectRoundTrip();
   void testChanges();
+  void testPendingTarget();
 
 private:
   static MugSnapshot readySnapshot();
@@ -125,6 +126,22 @@ void TestTileState::testChanges() {
 
   s.targetTempC = 54.0f; // moves the current preset
   QVERIFY(Tile::changes(before, Tile::build(s, {})).contains(QStringLiteral("items")));
+}
+
+void TestTileState::testPendingTarget() {
+  MugSnapshot s = readySnapshot(); // target is Coffee (57.0)
+  s.pendingTargetC = 54.0f;        // Tea picked, not confirmed yet
+  const QVariantMap tile = Tile::build(s, {});
+  QCOMPARE(tile.value(QStringLiteral("value")).toString(),
+           QStringLiteral("54.8\u00B0C \u2192 54.0\u00B0C"));
+  QCOMPARE(tile.value(QStringLiteral("detail")).toString(),
+           QStringLiteral("Setting target\u2026"));
+
+  const Tile::Items rows = items(tile);
+  QVERIFY(!rows.at(1).value(QStringLiteral("current")).toBool()); // Coffee
+  QVERIFY(rows.at(2).value(QStringLiteral("current")).toBool());  // Tea
+  QCOMPARE(rows.at(2).value(QStringLiteral("meta")).toString(),
+           QStringLiteral("setting\u2026"));
 }
 
 QTEST_MAIN(TestTileState)

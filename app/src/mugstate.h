@@ -41,6 +41,16 @@ struct MugSnapshot {
   Ember::LiquidState liquidState = Ember::LiquidState::Unknown;
   bool heating = false;
   bool scanning = false; ///< A device scan is running
+  /// A target asked for that the mug hasn't confirmed yet (Celsius)
+  std::optional<float> pendingTargetC;
+
+  /**
+   * @brief The target to show: the pending one while it is being set.
+   * @return Target temperature in Celsius.
+   */
+  [[nodiscard]] float shownTargetC() const {
+    return pendingTargetC.value_or(targetTempC);
+  }
 };
 
 /**
