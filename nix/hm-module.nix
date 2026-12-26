@@ -19,6 +19,31 @@ in
       description = "The embermug-tray package to run.";
     };
 
+    frontend = lib.mkOption {
+      type = lib.types.enum [
+        "tray"
+        "strata"
+        "both"
+      ];
+      default = "tray";
+      description = ''
+        Where to show the mug: the system tray icon, a tile in Strata's
+        overlay, or both. Notifications are sent once whichever you pick.
+        The Strata tile is `external:<strata.appId>/mug`; name it in
+        `programs.strata.overlay.tiles` to place and pre-approve it.
+      '';
+      example = "both";
+    };
+
+    strata.appId = lib.mkOption {
+      type = lib.types.str;
+      default = "art.calebstew.EmberMugTray";
+      description = ''
+        App id of the Strata tile. The app owns this name on the session bus,
+        and Strata identifies the tile as `<appId>/mug`.
+      '';
+    };
+
     settings = lib.mkOption {
       type = lib.types.attrsOf (lib.types.attrsOf lib.types.str);
       default = { };
@@ -51,7 +76,17 @@ in
 
       Service = {
         Type = "simple";
-        ExecStart = "${cfg.package}/bin/embermug-tray";
+        ExecStart = lib.escapeShellArgs (
+          [
+            "${cfg.package}/bin/embermug-tray"
+            "--frontend"
+            cfg.frontend
+          ]
+          ++ lib.optionals (cfg.frontend != "tray") [
+            "--app-id"
+            cfg.strata.appId
+          ]
+        );
         Restart = "on-failure";
         RestartSec = 5;
       };

@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets Bluetooth Svg)
+find_package(Qt6 REQUIRED COMPONENTS Core DBus Widgets Bluetooth Svg)
 
 add_subdirectory(lib)
 add_subdirectory(app)

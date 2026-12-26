@@ -5,6 +5,7 @@ A Linux system tray application for [Ember Mug](https://ember.com/) smart mugs. 
 ## Features
 
 - System tray integration with temperature display
+- Optional tile in [Strata](https://github.com/calebstewart/strata)'s overlay, instead of or beside the tray icon
 - Bluetooth LE connectivity
 - Real-time temperature monitoring
 - Target temperature control
@@ -12,7 +13,7 @@ A Linux system tray application for [Ember Mug](https://ember.com/) smart mugs. 
 
 ## Requirements
 
-- Qt 6 (Core, Widgets, Bluetooth, Svg)
+- Qt 6 (Core, DBus, Widgets, Bluetooth, Svg)
 - CMake 3.16+
 - C++17 compiler
 - Linux with Bluetooth LE support
@@ -65,6 +66,16 @@ Enable the service in your home-manager configuration:
 ```
 
 This will install the application and set up a systemd user service that starts automatically with your graphical session.
+
+### Module Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `enable` | `false` | Install and run the service |
+| `package` | this flake's package | The package to run |
+| `frontend` | `"tray"` | `"tray"`, `"strata"` or `"both"`: where to show the mug |
+| `strata.appId` | `"art.calebstew.EmberMugTray"` | App id (and session bus name) of the Strata tile |
+| `settings` | `{ }` | Written to `~/.config/embermug/tray.conf` (see below) |
 
 ### Available Settings
 
@@ -122,6 +133,37 @@ Then pair and trust the device:
 ### Using a GUI Bluetooth Manager
 
 You can also use your desktop environment's Bluetooth settings (GNOME Settings, KDE Bluedevil, Blueman, etc.). Simply put the mug in pairing mode and connect to it through the GUI. The tray application will be able to discover any mug that has been paired with your system.
+
+## Strata Tile
+
+With `frontend = "strata"` (or `"both"`), the app adds a tile to [Strata](https://github.com/calebstewart/strata)'s overlay through Strata's external tile D-Bus API. The tile shows the mug's name, its current and target temperature, the liquid state and the battery. Opening its list shows the temperature presets and the nearby mugs, and picking a row sets the target or switches mugs.
+
+```nix
+services.embermug-tray = {
+  enable = true;
+  frontend = "both"; # tray icon and Strata tile
+};
+```
+
+The first time it registers, Strata asks whether to allow the tile. To place it and skip that prompt, name it in your Strata configuration:
+
+```nix
+programs.strata.overlay.tiles = [
+  "network"
+  "external:art.calebstew.EmberMugTray/mug"
+  "external"
+];
+```
+
+If Strata isn't running yet, the app waits for it, and it registers the tile again whenever strata-core restarts. Notifications are sent once, whichever frontends are enabled.
+
+Outside home-manager, pass the same choice on the command line:
+
+```bash
+embermug-tray                    # tray icon only (default)
+embermug-tray --frontend strata  # Strata tile only
+embermug-tray --frontend both
+```
 
 ## Configuration
 
