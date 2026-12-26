@@ -7,8 +7,16 @@ in
   options.services.embermug-tray = {
     enable = lib.mkEnableOption "EmberMug Tray system tray application";
 
-    package = lib.mkPackageOption pkgs "embermug-tray" {
+    # Not mkPackageOption: that takes an attribute *path* into pkgs and resolves
+    # it while the option is declared, so handing it this derivation forced the
+    # package for every platform that merely imports the module (and made the
+    # defaultText a derivation, which breaks option docs). A plain default is
+    # only evaluated when the option is read, i.e. when the service is enabled.
+    package = lib.mkOption {
+      type = lib.types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      defaultText = lib.literalExpression "embermug-tray.packages.\${pkgs.stdenv.hostPlatform.system}.default";
+      description = "The embermug-tray package to run.";
     };
 
     settings = lib.mkOption {
