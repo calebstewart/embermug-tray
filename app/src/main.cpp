@@ -1,9 +1,14 @@
 #include <QApplication>
+#include <QCommandLineParser>
 #include <QDebug>
+#include <memory>
 
 #include "connectionmanager.h"
 #include "devicemonitor.h"
-#include "traycontroller.h"
+#include "mugsession.h"
+#include "notifier.h"
+#include "stratatile.h"
+#include "trayfrontend.h"
 
 int main(int argc, char *argv[]) {
   QApplication app(argc, argv);
@@ -12,15 +17,60 @@ int main(int argc, char *argv[]) {
   QApplication::setApplicationVersion(QStringLiteral("0.2.0"));
   QApplication::setQuitOnLastWindowClosed(false);
 
-  qInfo() << "embermug-tray started";
+  QCommandLineParser parser;
+  parser.setApplicationDescription(
+      QStringLiteral("Control an Ember Mug from the system tray or Strata."));
+  parser.addHelpOption();
+  parser.addVersionOption();
+  const QCommandLineOption frontendOption(
+      QStringLiteral("frontend"),
+      QStringLiteral("Where to show the mug: tray, strata or both."),
+      QStringLiteral("frontend"), QStringLiteral("tray"));
+  const QCommandLineOption appIdOption(
+      QStringLiteral("app-id"),
+      QStringLiteral("App id (and bus name) of the Strata tile."),
+      QStringLiteral("id"), QString::fromLatin1(StrataTile::DEFAULT_APP_ID));
+  parser.addOption(frontendOption);
+  parser.addOption(appIdOption);
+  parser.process(app);
+
+  const QString frontend = parser.value(frontendOption);
+  const bool wantTray = frontend == QLatin1String("tray") ||
+                        frontend == QLatin1String("both");
+  const bool wantStrata = frontend == QLatin1String("strata") ||
+                          frontend == QLatin1String("both");
+  if (!wantTray && !wantStrata) {
+    qCritical() << "Unknown --frontend" << frontend
+                << "(expected tray, strata or both)";
+    return 2;
+  }
+
+  qInfo() << "embermug-tray started, frontend:" << frontend;
 
   DeviceMonitor monitor;
   ConnectionManager connectionManager;
-  TrayController trayController(&monitor, &connectionManager);
+  MugSession session(&monitor, &connectionManager);
 
-  trayController.show();
+  // One notifier whichever frontends run, so each notice is sent once.
+  Notifier notifier;
+  QObject::connect(&session, &MugSession::notice, &notifier, &Notifier::show);
 
-  qInfo() << "System tray icon created";
+  std::unique_ptr<TrayFrontend> tray;
+  if (wantTray) {
+    tray = std::make_unique<TrayFrontend>(&session);
+    tray->show();
+    qInfo() << "System tray icon created";
+  }
+
+  std::unique_ptr<StrataTile> tile;
+  if (wantStrata) {
+    tile = std::make_unique<StrataTile>(&session, parser.value(appIdOption));
+    if (!tile->start() && !wantTray) {
+      return 1;
+    }
+  }
+
+  session.start();
 
   return QApplication::exec();
 }

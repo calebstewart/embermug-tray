@@ -84,6 +84,9 @@ void Mug::setTargetTemperature(float celsius) {
                       Constants::MAX_TEMPERATURE_C);
   auto tempValue = static_cast<quint16>(temp * 100);
   m_service->writeTargetTemp(tempValue);
+  // The write gets no response; read it back so the new target shows now
+  // rather than at the next refresh.
+  m_service->readTargetTemp();
 }
 
 void Mug::setTemperatureUnit(TempUnit unit) {
@@ -184,6 +187,11 @@ void Mug::onBatteryReceived(int level, bool charging) {
 }
 
 void Mug::onLiquidStateReceived(quint8 state) {
+  // Only 1-6 are documented; log anything else so it can be identified.
+  if (state < static_cast<quint8>(LiquidState::Empty) ||
+      state > static_cast<quint8>(LiquidState::AtTarget)) {
+    qWarning() << "Undocumented liquid state code:" << state;
+  }
   auto newState = static_cast<LiquidState>(state);
   if (m_liquidState != newState) {
     m_liquidState = newState;

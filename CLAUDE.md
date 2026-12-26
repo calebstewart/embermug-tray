@@ -10,13 +10,16 @@ embermug-tray/
 │   ├── include/ember/        # Public headers (mug.h, types.h, ember.h)
 │   ├── src/                  # Implementation (mug.cpp, service.cpp, constants.h)
 │   └── CMakeLists.txt
-├── app/                      # Qt6 tray application
-│   ├── src/                  # traycontroller, devicemonitor, connectionmanager
+├── app/                      # Qt6 tray / Strata tile application
+│   ├── src/                  # mugsession, notifier, trayfrontend, stratatile,
+│   │                         # mugstate + tilestate (pure), devicemonitor, connectionmanager
 │   ├── resources/            # Icons and Qt resources
 │   └── CMakeLists.txt
 ├── tests/                    # Qt Test unit tests
 │   ├── test_types.cpp        # Type conversion tests
 │   ├── test_mug.cpp          # Mug static method tests
+│   ├── test_transitions.cpp  # Notification rules, presets, formatting
+│   ├── test_tilestate.cpp    # Strata tile dictionary
 │   └── CMakeLists.txt
 └── nix/                      # Nix package and home-manager module
 ```
@@ -24,7 +27,7 @@ embermug-tray/
 ## Technology Stack
 
 - **Language:** C++17
-- **Framework:** Qt6 (Core, Widgets, Bluetooth, Svg)
+- **Framework:** Qt6 (Core, DBus, Widgets, Bluetooth, Svg)
 - **Build:** CMake 3.16+ with Ninja
 - **Testing:** Qt Test framework
 - **Analysis:** Clang-Tidy with Clazy checks
@@ -51,9 +54,12 @@ clang-tidy -p build lib/src/*.cpp app/src/*.cpp
 | Target | Type | Description |
 |--------|------|-------------|
 | `ember` | Static library | Core BLE communication library |
-| `embermug-tray` | Executable | System tray application |
+| `embermug-app-core` | Static library | Frontend-independent state and rules (mugstate, tilestate) |
+| `embermug-tray` | Executable | System tray / Strata tile application |
 | `test_types` | Test executable | Type/conversion unit tests |
 | `test_mug` | Test executable | Mug class unit tests |
+| `test_transitions` | Test executable | Notification rule unit tests |
+| `test_tilestate` | Test executable | Strata tile dictionary unit tests |
 
 ## Code Style
 
@@ -104,10 +110,29 @@ Disabled checks are Qt-specific accommodations (see `.clang-tidy`).
 
 ### Application Layer (`app/`)
 
-**TrayController**: System tray icon, context menu, and notifications
+The mug logic is separate from the presentation. `main.cpp` builds one
+`MugSession` and one `Notifier`, plus the frontends that `--frontend tray|strata|both`
+asks for (default `tray`).
+
+**MugSession**: The mug as every frontend sees it
+- Auto-connect (preferred address → preferred name → first mug), `device.*` settings
+- 2-second refresh timer, `snapshot()` / `devices()` for frontends
+- Turns state transitions into `notice(Notice)` using the pure rules in `mugstate.h`
+- Scans while no mug is connected, or while a frontend asks via `setScanInterest()`
+
+**Notifier**: The only sender of desktop notifications
+- Calls `org.freedesktop.Notifications.Notify` directly over QtDBus, so it
+  works with no tray icon and sends each notice once with both frontends
+
+**TrayFrontend**: System tray icon, context menu and tooltip
 - Dynamic icon rendering based on temperature and battery
 - Device selection and temperature preset menus
-- Desktop notifications via `QSystemTrayIcon::showMessage()` (D-Bus org.freedesktop.Notifications)
+
+**StrataTile**: Strata overlay tile (`art.calebstew.Strata.Tiles1` external tile API)
+- Owns the bus name equal to the app id (`--app-id`, default `art.calebstew.EmberMugTray`)
+- Registers the `menu` tile `mug`; the dictionary comes from `tilestate.h`
+- Accepts `Action`/`Approval` only from the owner of the Strata name;
+  registers again when that owner changes
 
 **ConnectionManager**: BLE connection lifecycle
 - Manages `QLowEnergyController` connections
@@ -120,7 +145,8 @@ Disabled checks are Qt-specific accommodations (see `.clang-tidy`).
 
 ## Notifications
 
-TrayController sends desktop notifications for the following events:
+`MugSession` decides when to notify (`Notices::*` in `mugstate.h`) and `Notifier`
+sends them over D-Bus (org.freedesktop.Notifications), whichever frontends run:
 
 | Event | Title | Severity |
 |-------|-------|----------|
