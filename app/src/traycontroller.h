@@ -11,8 +11,11 @@
 #include <array>
 #include <ember/ember.h>
 
-enum class PlateState { Gray, Red, Green, Blue };
-enum class MugState { Normal, LowBattery };
+// Temperature/liquid state (for mug element)
+enum class MugState { Empty, Cold, AtTarget, Hot };
+
+// Battery/charging state (for plate element)
+enum class PlateState { Charging, Good, LowBattery, CriticalBattery };
 
 class DeviceMonitor;
 class ConnectionManager;
@@ -70,7 +73,8 @@ private:
   QString m_preferredAddress;
   QString m_preferredName;
 
-  std::array<std::array<QIcon, 4>, 2> m_iconCache; // [MugState][PlateState]
+  QIcon m_disconnectedIcon;                       // Dark gray icon for disconnected state
+  std::array<std::array<QIcon, 4>, 4> m_iconCache; // [MugState][PlateState]
 
   Ember::LiquidState m_previousLiquidState = Ember::LiquidState::Unknown;
   Ember::BatteryState m_previousBatteryState = Ember::BatteryState::Unknown;

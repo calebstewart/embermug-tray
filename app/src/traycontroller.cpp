@@ -577,15 +577,20 @@ QIcon TrayController::renderIcon(const QColor &mugColor,
 }
 
 void TrayController::initIconCache() {
-  const std::array<QColor, 2> mugColors = {
-      QColor(QStringLiteral("#e8e8e8")), // Normal
-      QColor(QStringLiteral("#ff8844"))  // LowBattery
+  // Mug colors represent temperature/liquid state
+  const std::array<QColor, 4> mugColors = {
+      QColor(QStringLiteral("#e8e8e8")), // Empty (off-white, matches Good plate)
+      QColor(QStringLiteral("#4488ff")), // Cold (blue - liquid is cold)
+      QColor(QStringLiteral("#44cc44")), // AtTarget (green)
+      QColor(QStringLiteral("#ff4444"))  // Hot (red - liquid is hot)
   };
+
+  // Plate colors represent battery/charging state
   const std::array<QColor, 4> plateColors = {
-      QColor(QStringLiteral("#888888")), // Gray
-      QColor(QStringLiteral("#ff4444")), // Red (heating)
-      QColor(QStringLiteral("#44cc44")), // Green (at temp)
-      QColor(QStringLiteral("#4488ff"))  // Blue (cold)
+      QColor(QStringLiteral("#64b5f6")), // Charging (Material Light Blue 300)
+      QColor(QStringLiteral("#e8e8e8")), // Good (off-white)
+      QColor(QStringLiteral("#ffa726")), // LowBattery (Material Orange 400)
+      QColor(QStringLiteral("#ef5350"))  // CriticalBattery (Material Red 400)
   };
 
   for (size_t ms = 0; ms < mugColors.size(); ++ms) {
@@ -593,36 +598,60 @@ void TrayController::initIconCache() {
       m_iconCache.at(ms).at(ps) = renderIcon(mugColors.at(ms), plateColors.at(ps));
     }
   }
+
+  // Disconnected icon: both elements dark gray
+  QColor darkGray(QStringLiteral("#616161")); // Material Gray 700
+  m_disconnectedIcon = renderIcon(darkGray, darkGray);
 }
 
 void TrayController::updateTrayIcon() {
-  MugState mugState = MugState::Normal;
-  PlateState plateState = PlateState::Gray;
-
   Ember::Mug *mug = m_manager->mug();
-  if (mug != nullptr && mug->isReady()) {
-    // Battery state
-    if (mug->batteryLevel() < 20) {
-      mugState = MugState::LowBattery;
-    }
 
-    // Plate state based on liquid state
-    switch (mug->liquidState()) {
-    case Ember::LiquidState::Empty:
-    case Ember::LiquidState::Unknown:
-      plateState = PlateState::Gray;
-      break;
-    case Ember::LiquidState::Heating:
-      plateState = PlateState::Red;
-      break;
-    case Ember::LiquidState::AtTarget:
-      plateState = PlateState::Green;
-      break;
-    case Ember::LiquidState::Filling:
-    case Ember::LiquidState::Cold:
-    case Ember::LiquidState::Cooling:
-      plateState = PlateState::Blue;
-      break;
+  // Disconnected state: entire icon is dark gray
+  if (mug == nullptr || !mug->isReady()) {
+    m_trayIcon->setIcon(m_disconnectedIcon);
+    return;
+  }
+
+  // Mug state based on liquid temperature (not the action being taken)
+  MugState mugState = MugState::Empty;
+  switch (mug->liquidState()) {
+  case Ember::LiquidState::Empty:
+  case Ember::LiquidState::Unknown:
+  case Ember::LiquidState::Filling:
+    mugState = MugState::Empty;
+    break;
+  case Ember::LiquidState::Heating:
+  case Ember::LiquidState::Cold:
+    // Liquid is cold (below target, being heated or just sitting cold)
+    mugState = MugState::Cold;
+    break;
+  case Ember::LiquidState::AtTarget:
+    mugState = MugState::AtTarget;
+    break;
+  case Ember::LiquidState::Cooling:
+    // Liquid is hot (above target, cooling down)
+    mugState = MugState::Hot;
+    break;
+  }
+
+  // Plate state based on battery/charging state
+  PlateState plateState = PlateState::Good;
+  if (mug->batteryState() == Ember::BatteryState::Charging) {
+    plateState = PlateState::Charging;
+  } else {
+    int criticalThreshold =
+        m_settings.value(QStringLiteral("notifications.batteryCritical"), 5)
+            .toInt();
+    int lowThreshold =
+        m_settings.value(QStringLiteral("notifications.batteryLow"), 20)
+            .toInt();
+
+    int battery = mug->batteryLevel();
+    if (battery < criticalThreshold) {
+      plateState = PlateState::CriticalBattery;
+    } else if (battery < lowThreshold) {
+      plateState = PlateState::LowBattery;
     }
   }
 
