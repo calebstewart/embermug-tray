@@ -2,6 +2,8 @@
 #define MUGSESSION_H
 
 #include "mugstate.h"
+#include <QBluetoothDeviceInfo>
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QSet>
@@ -118,6 +120,9 @@ private:
   QString m_connectingName;
   ConnectionPhase m_phase = ConnectionPhase::Disconnected;
   QSet<const QObject *> m_scanHolders;
+  /// Every mug seen, by address: a scan clears the monitor's list, but a
+  /// frontend may still offer a mug from the previous one.
+  QHash<QString, QBluetoothDeviceInfo> m_seenDevices;
   bool m_started = false;
 
   Ember::LiquidState m_previousLiquidState = Ember::LiquidState::Unknown;

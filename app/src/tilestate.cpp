@@ -90,8 +90,6 @@ Items itemsFor(const MugSnapshot &snapshot, const QList<DeviceEntry> &devices) {
 QVariantMap build(const MugSnapshot &snapshot,
                   const QList<DeviceEntry> &devices) {
   const bool ready = snapshot.phase == ConnectionPhase::Ready;
-  const bool busy = snapshot.phase == ConnectionPhase::Connecting ||
-                    snapshot.phase == ConnectionPhase::Linked;
 
   QString label = QStringLiteral("Ember Mug");
   if (ready && !snapshot.name.isEmpty()) {
@@ -103,7 +101,9 @@ QVariantMap build(const MugSnapshot &snapshot,
       {QStringLiteral("value"), valueFor(snapshot)},
       {QStringLiteral("detail"), detailFor(snapshot)},
       {QStringLiteral("glyph"), QStringLiteral("cup")},
-      {QStringLiteral("enabled"), !busy},
+      // Enabled while connecting too, so a hung connection can be swapped
+      // for another mug from the list.
+      {QStringLiteral("enabled"), true},
       {QStringLiteral("items-title"), ready ? QStringLiteral("Target temperature")
                                             : QStringLiteral("Nearby mugs")},
       {QStringLiteral("items"), QVariant::fromValue(itemsFor(snapshot, devices))},

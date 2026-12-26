@@ -10,6 +10,9 @@ DeviceMonitor::DeviceMonitor(QObject *parent)
           this, &DeviceMonitor::onDeviceDiscovered);
   connect(m_discoveryAgent, &QBluetoothDeviceDiscoveryAgent::finished, this,
           &DeviceMonitor::onDiscoveryFinished);
+  // stop() ends a scan with canceled, not finished
+  connect(m_discoveryAgent, &QBluetoothDeviceDiscoveryAgent::canceled, this,
+          &DeviceMonitor::onDiscoveryFinished);
   connect(m_discoveryAgent, &QBluetoothDeviceDiscoveryAgent::errorOccurred,
           this, &DeviceMonitor::onDiscoveryError);
 

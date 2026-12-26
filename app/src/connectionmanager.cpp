@@ -63,6 +63,7 @@ void ConnectionManager::disconnect() {
   if (m_controller != nullptr) {
     m_controller->disconnectFromDevice();
   }
+  m_connecting = false;
   cleanup();
 }
 
@@ -163,6 +164,7 @@ void ConnectionManager::onMugError(const QString &error) {
 void ConnectionManager::onInitTimeout() {
   qWarning() << "Mug initialization timeout - service discovery may have "
                 "failed";
+  m_connecting = false;
   cleanup();
   emit connectionFailed(QStringLiteral("Initialization timeout"));
 }

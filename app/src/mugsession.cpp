@@ -114,16 +114,19 @@ void MugSession::selectDevice(const QString &address) {
       m_manager->connectedDevice().address() == addr) {
     return; // already this one
   }
-  std::optional<QBluetoothDeviceInfo> device = m_monitor->findByAddress(addr);
-  if (!device) {
+  const auto seen = m_seenDevices.constFind(addr.toString());
+  if (seen == m_seenDevices.cend()) {
     qWarning() << "Unknown device" << address;
     return;
   }
+  // A copy: the slots run by disconnect/connect may touch m_seenDevices.
+  // NOLINTNEXTLINE(performance-unnecessary-copy-initialization)
+  const QBluetoothDeviceInfo device = seen.value();
 
   m_settings.setValue(QStringLiteral("device.address"), address);
   m_preferredAddress = address;
   m_manager->disconnect();
-  m_manager->connectToDevice(*device);
+  m_manager->connectToDevice(device);
 }
 
 void MugSession::setScanInterest(const QObject *holder, bool wanted) {
@@ -150,6 +153,10 @@ void MugSession::updateScanning() {
 }
 
 void MugSession::onDevicesChanged() {
+  const QList<QBluetoothDeviceInfo> found = m_monitor->availableDevices();
+  for (const auto &device : found) {
+    m_seenDevices.insert(device.address().toString(), device);
+  }
   emit devicesChanged();
   autoConnect();
 }
@@ -187,6 +194,7 @@ void MugSession::autoConnect() {
 
 void MugSession::onConnecting() {
   const QBluetoothDeviceInfo device = m_manager->connectedDevice();
+  m_seenDevices.insert(device.address().toString(), device);
   m_connectingName =
       device.name().isEmpty() ? device.address().toString() : device.name();
   setPhase(ConnectionPhase::Connecting);
@@ -203,9 +211,9 @@ void MugSession::onDisconnected() {
 
   emit notice(Notices::disconnected());
 
+  updateScanning();
   setPhase(ConnectionPhase::Disconnected);
   emit devicesChanged();
-  updateScanning();
 }
 
 void MugSession::onMugReady() {
@@ -227,18 +235,18 @@ void MugSession::onMugReady() {
   m_previousBatteryState = mug->batteryState();
   m_previousBatteryLevel = mug->batteryLevel();
 
+  m_refreshTimer.start();
+  updateScanning();
   setPhase(ConnectionPhase::Ready);
   emit notice(Notices::connected(snapshot().name));
   emit devicesChanged();
-  m_refreshTimer.start();
-  updateScanning();
 }
 
 void MugSession::onConnectionFailed(const QString &error) {
   qWarning() << "Connection failed:" << error;
+  updateScanning();
   setPhase(ConnectionPhase::Failed);
   emit devicesChanged();
-  updateScanning();
 }
 
 void MugSession::onLiquidStateChanged() {

@@ -61,6 +61,7 @@ private:
   QDBusConnection m_bus;
   QDBusServiceWatcher m_watcher;
   QTimer m_updateTimer;
+  QTimer m_scanTimeout;  ///< Drops scan interest if the list's close is missed
 
   QString m_strataOwner;    ///< Unique name of strata-core, empty when gone
   bool m_registered = false;

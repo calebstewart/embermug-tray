@@ -18,6 +18,20 @@ const QString STRATA_IFACE = QStringLiteral("art.calebstew.Strata.Tiles1");
 
 // Coalesce bursts of state changes (each refresh updates several values).
 constexpr int UPDATE_DELAY_MS = 100;
+// Strata may not send open=false (its list stays open while the overlay is
+// hidden), so stop scanning for the tile after this long regardless.
+constexpr int SCAN_TIMEOUT_MS = 120000;
+// Wait before registering again after Strata refused for now.
+constexpr int REGISTER_RETRY_MS = 10000;
+
+// Errors that a later Register can get past (InUse: our previous connection
+// still holds the tile; TooMany: another app may leave).
+bool retryable(const QString &errorName) {
+  return errorName.endsWith(QLatin1String(".InUse")) ||
+         errorName.endsWith(QLatin1String(".TooMany")) ||
+         errorName == QLatin1String("org.freedesktop.DBus.Error.NoReply") ||
+         errorName == QLatin1String("org.freedesktop.DBus.Error.Timeout");
+}
 
 QDBusMessage strataCall(const QString &member) {
   return QDBusMessage::createMethodCall(STRATA_NAME, STRATA_PATH, STRATA_IFACE,
@@ -36,6 +50,11 @@ StrataTile::StrataTile(MugSession *session, QString appId, QObject *parent)
   m_updateTimer.setSingleShot(true);
   m_updateTimer.setInterval(UPDATE_DELAY_MS);
   connect(&m_updateTimer, &QTimer::timeout, this, &StrataTile::sendUpdate);
+
+  m_scanTimeout.setSingleShot(true);
+  m_scanTimeout.setInterval(SCAN_TIMEOUT_MS);
+  connect(&m_scanTimeout, &QTimer::timeout, this,
+          [this]() { m_session->setScanInterest(this, false); });
 
   connect(m_session, &MugSession::stateChanged, this,
           &StrataTile::scheduleUpdate);
@@ -83,6 +102,7 @@ void StrataTile::onStrataOwnerChanged(const QString & /*name*/,
   m_strataOwner = newOwner;
   m_registered = false;
   m_sent.clear();
+  m_scanTimeout.stop();
   m_session->setScanInterest(this, false);
 
   if (!newOwner.isEmpty()) {
@@ -112,8 +132,16 @@ void StrataTile::registerTile() {
               return; // strata-core restarted meanwhile; a new Register is out
             }
             if (reply.isError()) {
-              qWarning() << "Strata tile: Register failed:"
-                         << reply.error().name() << reply.error().message();
+              const QString error = reply.error().name();
+              qWarning() << "Strata tile: Register failed:" << error
+                         << reply.error().message();
+              if (retryable(error)) {
+                QTimer::singleShot(REGISTER_RETRY_MS, this, [this, owner]() {
+                  if (owner == m_strataOwner && !m_registered) {
+                    registerTile();
+                  }
+                });
+              }
               return;
             }
             qInfo() << "Strata tile registered:" << reply.value();
@@ -173,7 +201,13 @@ void StrataTile::onActionSignal(const QDBusMessage &msg) {
   qDebug() << "Strata tile action:" << action << value;
 
   if (action == QLatin1String("open")) {
-    m_session->setScanInterest(this, value.toBool());
+    const bool open = value.toBool();
+    m_session->setScanInterest(this, open);
+    if (open) {
+      m_scanTimeout.start();
+    } else {
+      m_scanTimeout.stop();
+    }
     return;
   }
 

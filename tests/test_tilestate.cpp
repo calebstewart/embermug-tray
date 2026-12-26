@@ -56,7 +56,7 @@ void TestTileState::testConnecting() {
   const QVariantMap tile = Tile::build(s, {});
   QCOMPARE(tile.value(QStringLiteral("value")).toString(), QStringLiteral("Connecting\u2026"));
   QCOMPARE(tile.value(QStringLiteral("detail")).toString(), QStringLiteral("Ember Mug 2"));
-  QVERIFY(!tile.value(QStringLiteral("enabled")).toBool());
+  QVERIFY(tile.value(QStringLiteral("enabled")).toBool());
 }
 
 void TestTileState::testReady() {
