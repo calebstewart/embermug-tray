@@ -68,9 +68,15 @@ void ConnectionManager::disconnect() {
 }
 
 bool ConnectionManager::isConnected() const {
-  return m_controller != nullptr &&
-         m_controller->state() == QLowEnergyController::ConnectedState &&
-         m_mug != nullptr && m_mug->isReady();
+  // After service discovery the controller sits in DiscoveredState, not
+  // ConnectedState, for as long as the link is up.
+  if (m_controller == nullptr || m_mug == nullptr || !m_mug->isReady()) {
+    return false;
+  }
+  const auto state = m_controller->state();
+  return state == QLowEnergyController::ConnectedState ||
+         state == QLowEnergyController::DiscoveringState ||
+         state == QLowEnergyController::DiscoveredState;
 }
 
 bool ConnectionManager::isConnecting() const { return m_connecting; }

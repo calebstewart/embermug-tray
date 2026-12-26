@@ -41,6 +41,11 @@ std::optional<Notice> liquidTransition(Ember::LiquidState oldState,
                                        Ember::LiquidState newState) {
   using Ember::LiquidState;
 
+  // Unknown: no reading yet (just connected), so nothing changed.
+  if (oldState == LiquidState::Unknown) {
+    return std::nullopt;
+  }
+
   if (newState == LiquidState::AtTarget && oldState != LiquidState::AtTarget) {
     return Notice{
         QStringLiteral("Target Temperature Reached"),
@@ -69,6 +74,11 @@ std::optional<Notice> liquidTransition(Ember::LiquidState oldState,
 std::optional<Notice> batteryStateTransition(Ember::BatteryState oldState,
                                              Ember::BatteryState newState) {
   using Ember::BatteryState;
+
+  // Unknown: no reading yet (just connected), so nothing changed.
+  if (oldState == BatteryState::Unknown) {
+    return std::nullopt;
+  }
 
   if (newState == BatteryState::Charging && oldState != BatteryState::Charging) {
     return Notice{QStringLiteral("Charging"),

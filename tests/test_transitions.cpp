@@ -48,6 +48,9 @@ void TestTransitions::testLiquidHeatingStopped() {
 }
 
 void TestTransitions::testLiquidNoNotice() {
+  // The first reading after connecting is not a transition
+  QVERIFY(!Notices::liquidTransition(LiquidState::Unknown, LiquidState::Heating));
+  QVERIFY(!Notices::liquidTransition(LiquidState::Unknown, LiquidState::AtTarget));
   QVERIFY(!Notices::liquidTransition(LiquidState::Cold, LiquidState::Cooling));
   QVERIFY(!Notices::liquidTransition(LiquidState::Empty, LiquidState::Filling));
 }
@@ -57,6 +60,8 @@ void TestTransitions::testBatteryStateCharging() {
   QVERIFY(n.has_value());
   QCOMPARE(n->title, QStringLiteral("Charging"));
   QVERIFY(!Notices::batteryStateTransition(BatteryState::Charging, BatteryState::Charging));
+  // The first reading after connecting is not a transition
+  QVERIFY(!Notices::batteryStateTransition(BatteryState::Unknown, BatteryState::Charging));
 }
 
 void TestTransitions::testBatteryStateRemoved() {

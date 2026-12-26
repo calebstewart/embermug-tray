@@ -129,6 +129,8 @@ namespace Notices {
 
 /**
  * @brief The notice, if any, for a liquid state change.
+ *
+ * A change from Unknown is the first reading, not a transition: no notice.
  * @param oldState The previous state.
  * @param newState The new state.
  * @return The notice, or nullopt.
@@ -138,6 +140,8 @@ liquidTransition(Ember::LiquidState oldState, Ember::LiquidState newState);
 
 /**
  * @brief The notice, if any, for a battery state change.
+ *
+ * A change from Unknown is the first reading, not a transition: no notice.
  * @param oldState The previous state.
  * @param newState The new state.
  * @return The notice, or nullopt.

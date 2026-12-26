@@ -233,7 +233,11 @@ void MugSession::onMugReady() {
   // Start from the current state, so connecting sends no transition notices
   m_previousLiquidState = mug->liquidState();
   m_previousBatteryState = mug->batteryState();
-  m_previousBatteryLevel = mug->batteryLevel();
+  // The mug is ready before its first readings arrive. Level and state are
+  // read together; until then the level is a placeholder 0, not a reading.
+  m_previousBatteryLevel = mug->batteryState() == Ember::BatteryState::Unknown
+                               ? -1
+                               : mug->batteryLevel();
 
   m_refreshTimer.start();
   updateScanning();
