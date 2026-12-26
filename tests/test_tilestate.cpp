@@ -14,6 +14,8 @@ private slots:
   void testSelectRoundTrip();
   void testChanges();
   void testPendingTarget();
+  void testStateLines_data();
+  void testStateLines();
 
 private:
   static MugSnapshot readySnapshot();
@@ -66,9 +68,9 @@ void TestTileState::testReady() {
   const QVariantMap tile = Tile::build(readySnapshot(), devices);
   QCOMPARE(tile.value(QStringLiteral("label")).toString(), QStringLiteral("Ember Mug 2"));
   QCOMPARE(tile.value(QStringLiteral("value")).toString(),
-           QStringLiteral("54.8\u00B0C \u2192 57.0\u00B0C"));
+           QStringLiteral("Heating to 57.0\u00B0C"));
   QCOMPARE(tile.value(QStringLiteral("detail")).toString(),
-           QStringLiteral("Heating \u00B7 82% \u00B7 charging"));
+           QStringLiteral("Now 54.8\u00B0C \u00B7 82% \u00B7 charging"));
 
   const Tile::Items rows = items(tile);
   QCOMPARE(rows.size(), 5);
@@ -83,7 +85,8 @@ void TestTileState::testFahrenheit() {
   MugSnapshot s = readySnapshot();
   s.unit = Ember::TempUnit::Fahrenheit;
   const QVariantMap tile = Tile::build(s, {});
-  QVERIFY(tile.value(QStringLiteral("value")).toString().endsWith(QStringLiteral("\u00B0F")));
+  QCOMPARE(tile.value(QStringLiteral("value")).toString(),
+           QStringLiteral("Heating to 134.6\u00B0F"));
   QCOMPARE(items(tile).at(0).value(QStringLiteral("meta")).toString(),
            QStringLiteral("144.5\u00B0F"));
 }
@@ -122,7 +125,7 @@ void TestTileState::testChanges() {
   MugSnapshot s = readySnapshot();
   s.currentTempC = 55.0f;
   const QVariantMap changed = Tile::changes(before, Tile::build(s, {}));
-  QCOMPARE(changed.keys(), QStringList{QStringLiteral("value")});
+  QCOMPARE(changed.keys(), QStringList{QStringLiteral("detail")});
 
   s.targetTempC = 54.0f; // moves the current preset
   QVERIFY(Tile::changes(before, Tile::build(s, {})).contains(QStringLiteral("items")));
@@ -133,15 +136,52 @@ void TestTileState::testPendingTarget() {
   s.pendingTargetC = 54.0f;        // Tea picked, not confirmed yet
   const QVariantMap tile = Tile::build(s, {});
   QCOMPARE(tile.value(QStringLiteral("value")).toString(),
-           QStringLiteral("54.8\u00B0C \u2192 54.0\u00B0C"));
-  QCOMPARE(tile.value(QStringLiteral("detail")).toString(),
-           QStringLiteral("Setting target\u2026"));
+           QStringLiteral("Setting 54.0\u00B0C\u2026"));
 
   const Tile::Items rows = items(tile);
   QVERIFY(!rows.at(1).value(QStringLiteral("current")).toBool()); // Coffee
   QVERIFY(rows.at(2).value(QStringLiteral("current")).toBool());  // Tea
   QCOMPARE(rows.at(2).value(QStringLiteral("meta")).toString(),
            QStringLiteral("setting\u2026"));
+}
+
+void TestTileState::testStateLines_data() {
+  QTest::addColumn<Ember::LiquidState>("state");
+  QTest::addColumn<QString>("value");
+  QTest::addColumn<QString>("detail");
+
+  const QString tail = QStringLiteral(" \u00B7 82% \u00B7 charging");
+  QTest::newRow("heating") << Ember::LiquidState::Heating
+                           << QStringLiteral("Heating to 57.0\u00B0C")
+                           << QStringLiteral("Now 54.8\u00B0C") + tail;
+  QTest::newRow("cooling") << Ember::LiquidState::Cooling
+                           << QStringLiteral("Cooling to 57.0\u00B0C")
+                           << QStringLiteral("Now 54.8\u00B0C") + tail;
+  QTest::newRow("stable") << Ember::LiquidState::AtTarget
+                          << QStringLiteral("Stable at 57.0\u00B0C")
+                          << QStringLiteral("Now 54.8\u00B0C") + tail;
+  QTest::newRow("cold") << Ember::LiquidState::Cold << QStringLiteral("Cold")
+                        << QStringLiteral("Target 57.0\u00B0C \u00B7 Now 54.8\u00B0C") + tail;
+  QTest::newRow("empty") << Ember::LiquidState::Empty << QStringLiteral("Empty")
+                         << QStringLiteral("Target 57.0\u00B0C") + tail;
+  QTest::newRow("filling") << Ember::LiquidState::Filling << QStringLiteral("Filling")
+                           << QStringLiteral("Target 57.0\u00B0C") + tail;
+  QTest::newRow("unknown") << Ember::LiquidState::Unknown
+                           << QStringLiteral("Target 57.0\u00B0C")
+                           << QStringLiteral("Now 54.8\u00B0C") + tail;
+}
+
+void TestTileState::testStateLines() {
+  QFETCH(Ember::LiquidState, state);
+  QFETCH(QString, value);
+  QFETCH(QString, detail);
+
+  MugSnapshot s = readySnapshot();
+  s.liquidState = state;
+  const QVariantMap tile = Tile::build(s, {});
+  QCOMPARE(tile.value(QStringLiteral("value")).toString(), value);
+  QCOMPARE(tile.value(QStringLiteral("detail")).toString(), detail);
+  QVERIFY(value.size() <= 32);
 }
 
 QTEST_MAIN(TestTileState)

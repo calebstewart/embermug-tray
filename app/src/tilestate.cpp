@@ -1,23 +1,70 @@
 #include "tilestate.h"
+#include <QStringList>
 
 namespace Tile {
 
 namespace {
 
+QString readyDetail(const MugSnapshot &snapshot) {
+  using Ember::LiquidState;
+  const QString target = formatTemp(snapshot.shownTargetC(), snapshot.unit);
+  const QString now = formatTemp(snapshot.currentTempC, snapshot.unit);
+
+  QStringList parts;
+  switch (snapshot.liquidState) {
+  case LiquidState::Heating:
+  case LiquidState::Cooling:
+  case LiquidState::AtTarget:
+  case LiquidState::Unknown:
+    // The value line already names the target.
+    parts << QStringLiteral("Now %1").arg(now);
+    break;
+  case LiquidState::Cold:
+    parts << QStringLiteral("Target %1").arg(target)
+          << QStringLiteral("Now %1").arg(now);
+    break;
+  case LiquidState::Empty:
+  case LiquidState::Filling:
+    parts << QStringLiteral("Target %1").arg(target);
+    break;
+  }
+  parts << QStringLiteral("%1%").arg(snapshot.batteryLevel);
+  if (snapshot.batteryState == Ember::BatteryState::Charging) {
+    parts << QStringLiteral("charging");
+  }
+  return parts.join(QStringLiteral(" \u00B7 "));
+}
+
+QString readyValue(const MugSnapshot &snapshot) {
+  using Ember::LiquidState;
+  const QString target = formatTemp(snapshot.shownTargetC(), snapshot.unit);
+
+  if (snapshot.pendingTargetC) {
+    return QStringLiteral("Setting %1\u2026").arg(target);
+  }
+  switch (snapshot.liquidState) {
+  case LiquidState::Heating:
+    return QStringLiteral("Heating to %1").arg(target);
+  case LiquidState::Cooling:
+    return QStringLiteral("Cooling to %1").arg(target);
+  case LiquidState::AtTarget:
+    return QStringLiteral("Stable at %1").arg(target);
+  case LiquidState::Cold:
+    return QStringLiteral("Cold");
+  case LiquidState::Empty:
+    return QStringLiteral("Empty");
+  case LiquidState::Filling:
+    return QStringLiteral("Filling");
+  case LiquidState::Unknown:
+    break;
+  }
+  return QStringLiteral("Target %1").arg(target);
+}
+
 QString detailFor(const MugSnapshot &snapshot) {
   switch (snapshot.phase) {
-  case ConnectionPhase::Ready: {
-    if (snapshot.pendingTargetC) {
-      return QStringLiteral("Setting target\u2026");
-    }
-    QString detail = QStringLiteral("%1 \u00B7 %2%")
-                         .arg(Ember::liquidStateToString(snapshot.liquidState))
-                         .arg(snapshot.batteryLevel);
-    if (snapshot.batteryState == Ember::BatteryState::Charging) {
-      detail += QStringLiteral(" \u00B7 charging");
-    }
-    return detail;
-  }
+  case ConnectionPhase::Ready:
+    return readyDetail(snapshot);
   case ConnectionPhase::Connecting:
   case ConnectionPhase::Linked:
     return snapshot.name;
@@ -33,9 +80,7 @@ QString detailFor(const MugSnapshot &snapshot) {
 QString valueFor(const MugSnapshot &snapshot) {
   switch (snapshot.phase) {
   case ConnectionPhase::Ready:
-    return QStringLiteral("%1 \u2192 %2")
-        .arg(formatTemp(snapshot.currentTempC, snapshot.unit),
-             formatTemp(snapshot.shownTargetC(), snapshot.unit));
+    return readyValue(snapshot);
   case ConnectionPhase::Connecting:
   case ConnectionPhase::Linked:
     return QStringLiteral("Connecting\u2026");
