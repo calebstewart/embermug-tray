@@ -12,7 +12,8 @@ embermug-tray/
 │   └── CMakeLists.txt
 ├── app/                      # Qt6 tray / Strata tile application
 │   ├── src/                  # mugsession, notifier, trayfrontend, stratatile,
-│   │                         # mugstate + tilestate (pure), devicemonitor, connectionmanager
+│   │                         # mugstate + tilestate + portalnotice (pure),
+│   │                         # devicemonitor, connectionmanager
 │   ├── resources/            # Icons and Qt resources
 │   └── CMakeLists.txt
 ├── tests/                    # Qt Test unit tests
@@ -20,6 +21,7 @@ embermug-tray/
 │   ├── test_mug.cpp          # Mug static method tests
 │   ├── test_transitions.cpp  # Notification rules, presets, formatting
 │   ├── test_tilestate.cpp    # Strata tile dictionary
+│   ├── test_portalnotice.cpp # Portal notification payload and fallback rule
 │   └── CMakeLists.txt
 └── nix/                      # Nix package and home-manager module
 ```
@@ -54,12 +56,13 @@ clang-tidy -p build lib/src/*.cpp app/src/*.cpp
 | Target | Type | Description |
 |--------|------|-------------|
 | `ember` | Static library | Core BLE communication library |
-| `embermug-app-core` | Static library | Frontend-independent state and rules (mugstate, tilestate) |
+| `embermug-app-core` | Static library | Frontend-independent state and rules (mugstate, tilestate, portalnotice) |
 | `embermug-tray` | Executable | System tray / Strata tile application |
 | `test_types` | Test executable | Type/conversion unit tests |
 | `test_mug` | Test executable | Mug class unit tests |
 | `test_transitions` | Test executable | Notification rule unit tests |
 | `test_tilestate` | Test executable | Strata tile dictionary unit tests |
+| `test_portalnotice` | Test executable | Portal notification payload unit tests |
 
 ## Code Style
 
@@ -121,8 +124,12 @@ asks for (default `tray`).
 - Scans while no mug is connected, or while a frontend asks via `setScanInterest()`
 
 **Notifier**: The only sender of desktop notifications
-- Calls `org.freedesktop.Notifications.Notify` directly over QtDBus, so it
+- Calls `org.freedesktop.portal.Notification.AddNotification` over QtDBus, so it
   works with no tray icon and sends each notice once with both frontends
+- Falls back to `org.freedesktop.Notifications.Notify` only when the portal or
+  its Notification interface doesn't exist; other errors are logged, not retried,
+  so nothing is sent twice
+- The payload and the fallback rule are pure functions in `portalnotice.h`
 
 **TrayFrontend**: System tray icon, context menu and tooltip
 - Dynamic icon rendering based on temperature and battery
@@ -146,20 +153,34 @@ asks for (default `tray`).
 ## Notifications
 
 `MugSession` decides when to notify (`Notices::*` in `mugstate.h`) and `Notifier`
-sends them over D-Bus (org.freedesktop.Notifications), whichever frontends run:
+sends them over D-Bus, whichever frontends run: through the desktop portal
+(`org.freedesktop.portal.Notification`), or `org.freedesktop.Notifications` where
+there is no portal.
 
-| Event | Title | Severity |
-|-------|-------|----------|
-| Mug connected | "Mug Connected" | Information |
-| Mug disconnected | "Mug Disconnected" | Warning |
-| Target temperature reached | "Target Temperature Reached" | Information |
-| Heating started | "Heating Started" | Information |
-| Heating stopped | "Heating Stopped" | Information |
-| Started charging | "Charging" | Information |
-| Removed from charger | "Not Charging" | Information |
-| Battery fully charged | "Fully Charged" | Information |
-| Battery low | "Battery Low" | Warning |
-| Battery critical | "Battery Critical" | Critical |
+| Event | Title | Severity | Topic |
+|-------|-------|----------|-------|
+| Mug connected | "Mug Connected" | Information | `connection` |
+| Mug disconnected | "Mug Disconnected" | Warning | `connection` |
+| Target temperature reached | "Target Temperature Reached" | Information | `heating` |
+| Heating started | "Heating Started" | Information | `heating` |
+| Heating stopped | "Heating Stopped" | Information | `heating` |
+| Started charging | "Charging" | Information | `charging` |
+| Removed from charger | "Not Charging" | Information | `charging` |
+| Battery fully charged | "Fully Charged" | Information | `charging` |
+| Battery low | "Battery Low" | Warning | `battery-level` |
+| Battery critical | "Battery Critical" | Critical | `battery-level` |
+
+With the portal:
+
+- **Ids:** the topic is the notification id, so a newer notice replaces an open one
+  on the same topic only. The `show-as-new` hint makes the replacement appear as a
+  new notification instead of a silent edit. Version 1 portals reject that key, so
+  `Notifier` reads the interface version first.
+- **Priorities:** Information and Warning are `normal`, Critical is `urgent`.
+- **Expiry:** none; the portal has no timeout. The fallback expires after 10 seconds.
+- **App id:** the portal takes it from the sandbox or the `app-<AppID>.service` unit
+  name (and needs the matching desktop entry), not from the app. Started from a
+  terminal, notices carry no app id, or the terminal's.
 
 Battery threshold notifications are configurable via QSettings (read-only):
 

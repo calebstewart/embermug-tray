@@ -18,6 +18,7 @@ private slots:
   void testBatteryLevelThresholds();
   void testBatteryLevelQuiet();
   void testConnectNotices();
+  void testTopics();
   void testPresets();
   void testFormatTemp();
 };
@@ -114,6 +115,21 @@ void TestTransitions::testConnectNotices() {
   QCOMPARE(c.title, QStringLiteral("Mug Connected"));
   QCOMPARE(c.body, QStringLiteral("Connected to Ember Mug 2."));
   QCOMPARE(Notices::disconnected().urgency, NoticeUrgency::Warning);
+}
+
+void TestTransitions::testTopics() {
+  const BatteryThresholds t;
+  QCOMPARE(Notices::connected(QString()).topic, NoticeTopic::Connection);
+  QCOMPARE(Notices::disconnected().topic, NoticeTopic::Connection);
+  for (const auto state : {LiquidState::AtTarget, LiquidState::Cooling}) {
+    QCOMPARE(Notices::liquidTransition(LiquidState::Heating, state)->topic, NoticeTopic::Heating);
+  }
+  QCOMPARE(Notices::liquidTransition(LiquidState::Cold, LiquidState::Heating)->topic, NoticeTopic::Heating);
+  QCOMPARE(Notices::batteryStateTransition(BatteryState::Discharging, BatteryState::Charging)->topic, NoticeTopic::Charging);
+  QCOMPARE(Notices::batteryStateTransition(BatteryState::Charging, BatteryState::Discharging)->topic, NoticeTopic::Charging);
+  QCOMPARE(Notices::batteryLevelTransition(99, 100, BatteryState::Charging, t)->topic, NoticeTopic::Charging);
+  QCOMPARE(Notices::batteryLevelTransition(21, 20, BatteryState::Discharging, t)->topic, NoticeTopic::BatteryLevel);
+  QCOMPARE(Notices::batteryLevelTransition(6, 5, BatteryState::Discharging, t)->topic, NoticeTopic::BatteryLevel);
 }
 
 void TestTransitions::testPresets() {

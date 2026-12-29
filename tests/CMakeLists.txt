@@ -19,3 +19,8 @@ add_test(NAME test_transitions COMMAND test_transitions)
 add_executable(test_tilestate test_tilestate.cpp)
 target_link_libraries(test_tilestate PRIVATE embermug-app-core Qt6::Test)
 add_test(NAME test_tilestate COMMAND test_tilestate)
+
+# Portal notification payload (app core)
+add_executable(test_portalnotice test_portalnotice.cpp)
+target_link_libraries(test_portalnotice PRIVATE embermug-app-core Qt6::Test)
+add_test(NAME test_portalnotice COMMAND test_portalnotice)
