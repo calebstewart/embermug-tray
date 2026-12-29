@@ -74,8 +74,19 @@ This will install the application and set up a systemd user service that starts 
 | `enable` | `false` | Install and run the service |
 | `package` | this flake's package | The package to run |
 | `frontend` | `"tray"` | `"tray"`, `"strata"` or `"both"`: where to show the mug |
-| `strata.appId` | `"art.calebstew.EmberMugTray"` | App id (and session bus name) of the Strata tile |
+| `strata.appId` | `"art.calebstew.EmberMugTray"` | App id with every frontend: names the systemd unit and desktop entry, and is the Strata tile's session bus name |
 | `settings` | `{ }` | Written to `~/.config/embermug/tray.conf` (see below) |
+
+### Service Name
+
+The user service is `app-<strata.appId>.service`, by default `app-art.calebstew.EmberMugTray.service`. A `-` in the app id is written as `\x2d` in the unit name. The module also installs a matching desktop entry, hidden from menus, so xdg-desktop-portal can identify the app.
+
+```bash
+systemctl --user status app-art.calebstew.EmberMugTray
+journalctl --user -u app-art.calebstew.EmberMugTray
+```
+
+The service used to be called `embermug-tray.service`, and that name is gone. If you refer to it anywhere (`systemd.user.services` overrides, drop-ins, scripts, `journalctl --user -u`), change it to the new name. Logs from before the rename stay under the old one.
 
 ### Available Settings
 

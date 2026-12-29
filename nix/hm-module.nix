@@ -2,6 +2,11 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.services.embermug-tray;
+
+  # systemd's name for an app's unit is app-<AppID>.service, and "-" separates
+  # its parts, so one inside the id is escaped. xdg-desktop-portal reads the app
+  # id back from this name, as Qt registers none unless a desktop file name is set.
+  unitName = "app-${lib.replaceStrings [ "-" ] [ "\\x2d" ] cfg.strata.appId}";
 in
 {
   options.services.embermug-tray = {
@@ -39,8 +44,13 @@ in
       type = lib.types.str;
       default = "art.calebstew.EmberMugTray";
       description = ''
-        App id of the Strata tile. The app owns this name on the session bus,
-        and Strata identifies the tile as `<appId>/mug`.
+        App id of the application, whichever frontend runs. It names the
+        systemd user unit (`app-<appId>.service`, with any `-` in the id
+        written as `\x2d`) and a hidden desktop entry (`<appId>.desktop`),
+        from which xdg-desktop-portal identifies the app.
+
+        With the Strata frontend, the app also owns this name on the session
+        bus, and Strata identifies the tile as `<appId>/mug`.
       '';
     };
 
@@ -67,7 +77,14 @@ in
       text = lib.generators.toINI { } cfg.settings;
     };
 
-    systemd.user.services.embermug-tray = {
+    # The portal only accepts an app id that has a desktop entry.
+    xdg.desktopEntries.${cfg.strata.appId} = {
+      name = "EmberMug";
+      exec = "${cfg.package}/bin/embermug-tray";
+      noDisplay = true;
+    };
+
+    systemd.user.services.${unitName} = {
       Unit = {
         Description = "EmberMug Tray application";
         PartOf = [ "graphical-session.target" ];
