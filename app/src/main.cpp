@@ -11,6 +11,17 @@
 #include "trayfrontend.h"
 
 int main(int argc, char *argv[]) {
+  // Qt picks its Bluetooth LE backend from the bluetoothd version, which it
+  // finds through /proc/<pid>. In a sandbox with its own PID namespace that
+  // fails, and Qt falls back to raw Bluetooth sockets, which need the host's
+  // network namespace: scanning works, but connecting does not. Name a version
+  // so that Qt uses BlueZ over D-Bus. For the central role it only has to be at
+  // least 5.42, not match the installed BlueZ. Qt caches the version, so this
+  // must come before any use of Qt Bluetooth.
+  if (qEnvironmentVariableIsEmpty("BLUETOOTH_FORCE_DBUS_LE_VERSION")) {
+    qputenv("BLUETOOTH_FORCE_DBUS_LE_VERSION", "5.64");
+  }
+
   QApplication app(argc, argv);
   QApplication::setOrganizationName(QStringLiteral("embermug"));
   QApplication::setApplicationName(QStringLiteral("tray"));
