@@ -9,7 +9,7 @@ A Linux system tray application for [Ember Mug](https://ember.com/) smart mugs. 
 - Bluetooth LE connectivity
 - Real-time temperature monitoring
 - Target temperature control
-- Desktop notifications for mug events (via D-Bus org.freedesktop.Notifications)
+- Desktop notifications for mug events (via the desktop portal, or D-Bus org.freedesktop.Notifications where there is none)
 
 ## Requirements
 

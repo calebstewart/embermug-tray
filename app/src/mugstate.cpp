@@ -28,13 +28,13 @@ namespace Notices {
 Notice connected(const QString &name) {
   return {QStringLiteral("Mug Connected"),
           QStringLiteral("Connected to %1.").arg(name),
-          NoticeUrgency::Information};
+          NoticeTopic::Connection, NoticeUrgency::Information};
 }
 
 Notice disconnected() {
   return {QStringLiteral("Mug Disconnected"),
           QStringLiteral("Lost connection to Ember Mug."),
-          NoticeUrgency::Warning};
+          NoticeTopic::Connection, NoticeUrgency::Warning};
 }
 
 std::optional<Notice> liquidTransition(Ember::LiquidState oldState,
@@ -50,13 +50,13 @@ std::optional<Notice> liquidTransition(Ember::LiquidState oldState,
     return Notice{
         QStringLiteral("Target Temperature Reached"),
         QStringLiteral("Your drink is now at the perfect temperature."),
-        NoticeUrgency::Information};
+        NoticeTopic::Heating, NoticeUrgency::Information};
   }
 
   if (newState == LiquidState::Heating && oldState != LiquidState::Heating) {
     return Notice{QStringLiteral("Heating Started"),
                   QStringLiteral("Your Ember Mug is now heating your drink."),
-                  NoticeUrgency::Information};
+                  NoticeTopic::Heating, NoticeUrgency::Information};
   }
 
   if (oldState == LiquidState::Heating && newState != LiquidState::Heating &&
@@ -65,7 +65,7 @@ std::optional<Notice> liquidTransition(Ember::LiquidState oldState,
                   newState == LiquidState::Cooling
                       ? QStringLiteral("Your drink is cooling down.")
                       : QStringLiteral("Heating has stopped."),
-                  NoticeUrgency::Information};
+                  NoticeTopic::Heating, NoticeUrgency::Information};
   }
 
   return std::nullopt;
@@ -83,14 +83,14 @@ std::optional<Notice> batteryStateTransition(Ember::BatteryState oldState,
   if (newState == BatteryState::Charging && oldState != BatteryState::Charging) {
     return Notice{QStringLiteral("Charging"),
                   QStringLiteral("Your Ember Mug is now charging."),
-                  NoticeUrgency::Information};
+                  NoticeTopic::Charging, NoticeUrgency::Information};
   }
 
   if (oldState == BatteryState::Charging &&
       newState == BatteryState::Discharging) {
     return Notice{QStringLiteral("Not Charging"),
                   QStringLiteral("Your Ember Mug was removed from the charger."),
-                  NoticeUrgency::Information};
+                  NoticeTopic::Charging, NoticeUrgency::Information};
   }
 
   return std::nullopt;
@@ -108,7 +108,7 @@ batteryLevelTransition(int oldLevel, int newLevel, Ember::BatteryState state,
   if (newLevel == 100 && oldLevel < 100 && charging) {
     return Notice{QStringLiteral("Fully Charged"),
                   QStringLiteral("Your Ember Mug is fully charged."),
-                  NoticeUrgency::Information};
+                  NoticeTopic::Charging, NoticeUrgency::Information};
   }
 
   if (charging) {
@@ -119,13 +119,13 @@ batteryLevelTransition(int oldLevel, int newLevel, Ember::BatteryState state,
     return Notice{
         QStringLiteral("Battery Critical"),
         QStringLiteral("Battery is at %1%. Charge your mug soon.").arg(newLevel),
-        NoticeUrgency::Critical};
+        NoticeTopic::BatteryLevel, NoticeUrgency::Critical};
   }
 
   if (newLevel <= thresholds.low && oldLevel > thresholds.low) {
     return Notice{QStringLiteral("Battery Low"),
                   QStringLiteral("Battery is at %1%.").arg(newLevel),
-                  NoticeUrgency::Warning};
+                  NoticeTopic::BatteryLevel, NoticeUrgency::Warning};
   }
 
   return std::nullopt;

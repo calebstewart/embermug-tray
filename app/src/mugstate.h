@@ -101,16 +101,30 @@ struct TempPreset {
 enum class NoticeUrgency { Information, Warning, Critical };
 
 /**
+ * @brief What a notification is about.
+ *
+ * A newer notice makes an older one on the same topic stale, and may replace
+ * it; notices on different topics stand side by side.
+ */
+enum class NoticeTopic {
+  Connection,  ///< Mug connected or disconnected
+  Heating,     ///< Heating started or stopped, target reached
+  Charging,    ///< On or off the charger, fully charged
+  BatteryLevel ///< Battery low or critical
+};
+
+/**
  * @brief A desktop notification to send.
  */
 struct Notice {
   QString title;
   QString body;
+  NoticeTopic topic = NoticeTopic::Connection;
   NoticeUrgency urgency = NoticeUrgency::Information;
 
   bool operator==(const Notice &other) const {
     return title == other.title && body == other.body &&
-           urgency == other.urgency;
+           topic == other.topic && urgency == other.urgency;
   }
 };
 

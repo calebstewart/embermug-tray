@@ -3,10 +3,11 @@ qt_add_resources(APP_RESOURCES resources/resources.qrc)
 # Frontend-independent state and rules, shared with the tests
 add_library(embermug-app-core STATIC
     src/mugstate.cpp
+    src/portalnotice.cpp
     src/tilestate.cpp
 )
 target_include_directories(embermug-app-core PUBLIC src)
-target_link_libraries(embermug-app-core PUBLIC Ember::ember Qt6::Core)
+target_link_libraries(embermug-app-core PUBLIC Ember::ember Qt6::Core Qt6::DBus)
 
 add_executable(embermug-tray
     src/main.cpp
