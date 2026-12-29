@@ -3,6 +3,7 @@
 #include <QDebug>
 #include <memory>
 
+#include "background.h"
 #include "connectionmanager.h"
 #include "devicemonitor.h"
 #include "mugsession.h"
@@ -79,6 +80,10 @@ int main(int argc, char *argv[]) {
     if (!tile->start() && !wantTray) {
       return 1;
     }
+  }
+
+  if (Background::isSandboxed()) {
+    Background::request(&app);
   }
 
   session.start();

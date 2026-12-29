@@ -11,7 +11,7 @@ embermug-tray/
 │   ├── src/                  # Implementation (mug.cpp, service.cpp, constants.h)
 │   └── CMakeLists.txt
 ├── app/                      # Qt6 tray / Strata tile application
-│   ├── src/                  # mugsession, notifier, trayfrontend, stratatile,
+│   ├── src/                  # mugsession, notifier, trayfrontend, stratatile, background,
 │   │                         # mugstate + tilestate + portalnotice (pure),
 │   │                         # devicemonitor, connectionmanager
 │   ├── resources/            # Icons and Qt resources
@@ -23,7 +23,7 @@ embermug-tray/
 │   ├── test_tilestate.cpp    # Strata tile dictionary
 │   ├── test_portalnotice.cpp # Portal notification payload and fallback rule
 │   └── CMakeLists.txt
-└── nix/                      # Nix package and home-manager module
+└── nix/                      # Nix package, home-manager module and NixPak sandbox
 ```
 
 ## Technology Stack
@@ -141,6 +141,9 @@ asks for (default `tray`).
 - Accepts `Action`/`Approval` only from the owner of the Strata name;
   registers again when that owner changes
 
+**Background**: Running with no window in a sandbox
+- When `/.flatpak-info` exists, calls the portal's `RequestBackground` once at startup
+
 **ConnectionManager**: BLE connection lifecycle
 - Manages `QLowEnergyController` connections
 - 10-second initialization timeout
@@ -188,6 +191,13 @@ Battery threshold notifications are configurable via QSettings (read-only):
 |-----|---------|-------------|
 | `notifications.batteryLow` | `20` | Low battery warning threshold (%) |
 | `notifications.batteryCritical` | `5` | Critical battery alert threshold (%) |
+
+## Sandbox
+
+`services.embermug-tray.sandbox.enable` (Strata frontend only) swaps the package for
+the NixPak one in `nix/sandbox.nix`. Its D-Bus rules list each BlueZ method, so a new
+BlueZ call in the app, or in a Qt upgrade, needs a rule there. `Device1.Pair` and
+`Properties.Set` are left out on purpose.
 
 ## BLE Protocol Reference
 

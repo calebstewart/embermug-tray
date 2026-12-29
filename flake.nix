@@ -3,12 +3,16 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   inputs.flake-utils.url = "github:numtide/flake-utils";
+  # Only used by the home-manager module's sandbox.enable.
+  inputs.nixpak.url = "github:nixpak/nixpak";
+  inputs.nixpak.inputs.nixpkgs.follows = "nixpkgs";
 
   outputs =
     {
       self,
       nixpkgs,
       flake-utils,
+      nixpak,
     }:
     flake-utils.lib.eachDefaultSystem (
       system:
@@ -48,6 +52,6 @@
       }
     )
     // {
-      homeManagerModules.default = import ./nix/hm-module.nix { inherit self; };
+      homeManagerModules.default = import ./nix/hm-module.nix { inherit self nixpak; };
     };
 }

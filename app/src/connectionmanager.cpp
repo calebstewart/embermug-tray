@@ -9,6 +9,8 @@ ConnectionManager::ConnectionManager(QObject *parent) : QObject(parent) {
           &ConnectionManager::onInitTimeout);
   connect(&m_localDevice, &QBluetoothLocalDevice::pairingFinished, this,
           &ConnectionManager::onPairingFinished);
+  connect(&m_localDevice, &QBluetoothLocalDevice::errorOccurred, this,
+          &ConnectionManager::onPairingError);
 }
 
 ConnectionManager::~ConnectionManager() { cleanup(); }
@@ -190,6 +192,20 @@ void ConnectionManager::onPairingFinished(
 
   qInfo() << "Pairing successful for device:" << address.toString();
   proceedWithConnection();
+}
+
+void ConnectionManager::onPairingError(QBluetoothLocalDevice::Error error) {
+  // Qt reports a refused request here, not through pairingFinished. Once there
+  // is a controller, pairing is over.
+  if (error != QBluetoothLocalDevice::PairingError || !m_connecting ||
+      m_controller != nullptr) {
+    return;
+  }
+
+  qWarning() << "Could not pair with" << m_currentDevice.address().toString()
+             << "- pair it in the system's Bluetooth settings";
+  m_connecting = false;
+  emit connectionFailed(QStringLiteral("Pairing failed"));
 }
 
 void ConnectionManager::cleanup() {
