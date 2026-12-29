@@ -1,4 +1,4 @@
-{ self }:
+{ self, nixpak }:
 { config, lib, pkgs, ... }:
 let
   cfg = config.services.embermug-tray;
@@ -7,6 +7,37 @@ let
   # its parts, so one inside the id is escaped. xdg-desktop-portal reads the app
   # id back from this name, as Qt registers none unless a desktop file name is set.
   unitName = "app-${lib.replaceStrings [ "-" ] [ "\\x2d" ] cfg.strata.appId}";
+
+  # What the unit, the desktop entry and the installed command all run.
+  package =
+    if cfg.sandbox.enable then
+      import ./sandbox.nix {
+        inherit lib pkgs nixpak;
+        inherit (cfg) package;
+        inherit (cfg.strata) appId;
+        settingsFile =
+          if cfg.settings != { } then config.xdg.configFile."embermug/tray.conf".source else null;
+      }
+    else
+      cfg.package;
+
+  # NixPak's launcher doesn't handle SIGTERM, so `systemctl stop` leaves its
+  # instance directory behind, and xdg-desktop-portal goes on listing the app as
+  # running. Other sandboxed apps keep theirs in the same place, and this app may
+  # also run outside the unit, so remove only this app's dead instances.
+  cleanUpInstances = pkgs.writeShellScript "embermug-tray-clean-up-instances" ''
+    shopt -s nullglob
+    for dir in "$XDG_RUNTIME_DIR"/.flatpak/nixpak-app-*; do
+      ${lib.getExe pkgs.gnugrep} -sqxF ${lib.escapeShellArg "name=${cfg.strata.appId}"} "$dir/info" || continue
+      if [[ -e $dir/bwrapinfo.json && $(< "$dir/bwrapinfo.json") =~ \"child-pid\":\ *([0-9]+) ]] &&
+        kill -0 "''${BASH_REMATCH[1]}" 2> /dev/null; then
+        continue
+      fi
+      id=''${dir##*/nixpak-app-}
+      ${lib.getExe' pkgs.coreutils "rm"} -rf -- "$dir" \
+        "$XDG_RUNTIME_DIR/nixpak-bus-$id" "$XDG_RUNTIME_DIR/nixpak-system-bus-$id"
+    done
+  '';
 in
 {
   options.services.embermug-tray = {
@@ -54,6 +85,20 @@ in
       '';
     };
 
+    sandbox.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      example = true;
+      description = ''
+        Whether to run the app in a NixPak sandbox, with access only to its own
+        settings, Strata's tiles, the desktop portals and the BlueZ calls it
+        needs. It has no network, no display and no other files.
+
+        Only `frontend = "strata"` can be sandboxed. Pair the mug before you
+        enable this: the sandboxed app cannot.
+      '';
+    };
+
     settings = lib.mkOption {
       type = lib.types.attrsOf (lib.types.attrsOf lib.types.str);
       default = { };
@@ -71,7 +116,17 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    home.packages = [ cfg.package ];
+    assertions = [
+      {
+        assertion = cfg.sandbox.enable -> cfg.frontend == "strata";
+        message = ''
+          services.embermug-tray.sandbox.enable needs frontend = "strata", but it is
+          "${cfg.frontend}": the sandbox has no display or system tray access.
+        '';
+      }
+    ];
+
+    home.packages = [ package ];
 
     xdg.configFile."embermug/tray.conf" = lib.mkIf (cfg.settings != { }) {
       text = lib.generators.toINI { } cfg.settings;
@@ -80,7 +135,7 @@ in
     # The portal only accepts an app id that has a desktop entry.
     xdg.desktopEntries.${cfg.strata.appId} = {
       name = "EmberMug";
-      exec = "${cfg.package}/bin/embermug-tray";
+      exec = "${package}/bin/embermug-tray";
       noDisplay = true;
     };
 
@@ -95,7 +150,7 @@ in
         Type = "simple";
         ExecStart = lib.escapeShellArgs (
           [
-            "${cfg.package}/bin/embermug-tray"
+            "${package}/bin/embermug-tray"
             "--frontend"
             cfg.frontend
           ]
@@ -106,6 +161,12 @@ in
         );
         Restart = "on-failure";
         RestartSec = 5;
+      }
+      // lib.optionalAttrs cfg.sandbox.enable {
+        # The desktop stops a sandboxed app by killing it, which the launcher
+        # reports as 128 + the signal. Restarting would undo that.
+        RestartPreventExitStatus = "137 143";
+        ExecStopPost = "${cleanUpInstances}";
       };
 
       Install = {

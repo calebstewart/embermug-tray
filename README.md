@@ -75,6 +75,7 @@ This will install the application and set up a systemd user service that starts 
 | `package` | this flake's package | The package to run |
 | `frontend` | `"tray"` | `"tray"`, `"strata"` or `"both"`: where to show the mug |
 | `strata.appId` | `"art.calebstew.EmberMugTray"` | App id with every frontend: names the systemd unit and desktop entry, and is the Strata tile's session bus name |
+| `sandbox.enable` | `false` | Run the app in a sandbox; needs `frontend = "strata"` (see [Sandbox](#sandbox)) |
 | `settings` | `{ }` | Written to `~/.config/embermug/tray.conf` (see below) |
 
 ### Service Name
@@ -175,6 +176,39 @@ embermug-tray                    # tray icon only (default)
 embermug-tray --frontend strata  # Strata tile only
 embermug-tray --frontend both
 ```
+
+## Sandbox
+
+The home-manager module can run the app in a [NixPak](https://github.com/nixpak/nixpak) sandbox. It is off by default, and only works with the Strata frontend: with `"tray"` or `"both"`, evaluation fails.
+
+```nix
+services.embermug-tray = {
+  enable = true;
+  frontend = "strata";
+  sandbox.enable = true;
+};
+```
+
+Inside it, the app has:
+
+- **Files:** `~/.config/embermug`, writable, and the store paths it needs to run. If you set `settings`, it gets only that generated file, read-only.
+- **Session bus:** its own name, Strata's tiles and the desktop portals.
+- **System bus:** the BlueZ calls for scanning, connecting, and reading and writing the mug.
+- **No** network, display socket or raw Bluetooth sockets.
+
+Good to know:
+
+- **Pair the mug first** (see [Device Setup](#device-setup)). The sandboxed app cannot pair one.
+- **Stopping it from the desktop** lasts until you start the service again or log in again. systemd doesn't restart the app after exit codes 137 and 143, so it also stays stopped if the system kills it for running out of memory. It does restart after a crash.
+- The installed `embermug-tray` command is the sandboxed app too, with the Strata frontend.
+
+It does not protect against everything. The app can still:
+
+- see every Bluetooth device BlueZ knows, connect to or disconnect them, and read and write their GATT characteristics;
+- call any desktop portal, though portals ask you before most sensitive actions;
+- read the environment variables of your systemd user session.
+
+There is no system call filter, so a kernel bug could be a way out. And the sandbox doesn't stop other, unsandboxed programs from posing as this app.
 
 ## Configuration
 

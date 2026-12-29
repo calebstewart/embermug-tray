@@ -41,6 +41,7 @@ private slots:
   void onInitTimeout();
   void onPairingFinished(const QBluetoothAddress &address,
                          QBluetoothLocalDevice::Pairing pairing);
+  void onPairingError(QBluetoothLocalDevice::Error error);
 
 private: // NOLINT(readability-redundant-access-specifiers)
   static constexpr int INIT_TIMEOUT_MS = 10000;

@@ -11,6 +11,7 @@ target_link_libraries(embermug-app-core PUBLIC Ember::ember Qt6::Core Qt6::DBus)
 
 add_executable(embermug-tray
     src/main.cpp
+    src/background.cpp
     src/devicemonitor.cpp
     src/connectionmanager.cpp
     src/mugsession.cpp

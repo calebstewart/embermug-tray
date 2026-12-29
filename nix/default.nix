@@ -41,6 +41,7 @@ clangStdenv.mkDerivation rec {
     '';
     homepage = "https://github.com/embermug/embermug-tray";
     license = licenses.mit;
+    mainProgram = "embermug-tray";
     platforms = platforms.linux;
     maintainers = with maintainers; [ ];
   };
